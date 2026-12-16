@@ -23,19 +23,17 @@ from datetime import datetime, timezone
 # (显示名, RSS 地址, 难度, 来源主页)
 FEEDS = [
     # --- 考研经典题源 ---
-    ("BBC Learning English", "https://www.bbc.co.uk/learningenglish/english/features/6-minute-english/episodes.xml", "easy", "https://www.bbc.co.uk/learningenglish/"),
+    ("BBC Learning English", "https://podcasts.files.bbci.co.uk/p02pc9tn.rss", "easy", "https://www.bbc.co.uk/learningenglish/"),
     ("BBC News · World", "https://feeds.bbci.co.uk/news/world/rss.xml", "medium", "https://www.bbc.com/news/world"),
     ("BBC News · Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "medium", "https://www.bbc.com/news/business"),
     ("BBC News · Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "medium", "https://www.bbc.com/news/science_and_environment"),
-    ("VOA Learning English", "https://learningenglish.voanews.com/rss.cfm?mode=daily", "easy", "https://learningenglish.voanews.com/"),
     ("The Economist · Leaders", "https://www.economist.com/leaders/rss.xml", "hard", "https://www.economist.com/leaders"),
     ("The Economist · Science", "https://www.economist.com/science-and-technology/rss.xml", "hard", "https://www.economist.com/science-and-technology"),
     ("The Guardian · World", "https://www.theguardian.com/world/rss", "medium", "https://www.theguardian.com/world"),
     ("The Guardian · Education", "https://www.theguardian.com/education/rss", "medium", "https://www.theguardian.com/education"),
     ("The Guardian · Environment", "https://www.theguardian.com/environment/rss", "medium", "https://www.theguardian.com/environment"),
-    ("The Conversation", "https://theconversation.com/articles.rss", "hard", "https://theconversation.com/"),
+    ("The Conversation", "https://theconversation.com/us/articles.atom", "hard", "https://theconversation.com/us"),
     ("The Atlantic", "https://www.theatlantic.com/feed/all/", "hard", "https://www.theatlantic.com/"),
-    ("Christian Science Monitor", "https://www.csmonitor.com/RSS/feeds/world-feed", "hard", "https://www.csmonitor.com/World"),
     ("The New York Times · World", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "hard", "https://www.nytimes.com/section/world"),
     ("The Washington Post · World", "https://feeds.washingtonpost.com/rss/world", "hard", "https://www.washingtonpost.com/world/"),
     ("Newsweek", "https://www.newsweek.com/rss", "medium", "https://www.newsweek.com/"),
@@ -44,7 +42,7 @@ FEEDS = [
     # --- 科技 / 科学（考研阅读常考题材） ---
     ("Scientific American", "http://rss.sciam.com/ScientificAmerican-Global", "hard", "https://www.scientificamerican.com/"),
     ("Nature", "https://www.nature.com/nature.rss", "hard", "https://www.nature.com/"),
-    ("New Scientist", "https://www.newscientist.com/feeds/type/all/", "hard", "https://www.newscientist.com/"),
+    ("New Scientist", "https://www.newscientist.com/feed/", "hard", "https://www.newscientist.com/"),
     ("MIT Technology Review", "https://www.technologyreview.com/feed/", "medium", "https://www.technologyreview.com/"),
     ("WIRED", "https://www.wired.com/feed/rss", "medium", "https://www.wired.com/"),
     ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "medium", "https://arstechnica.com/"),
@@ -63,6 +61,12 @@ MAX_PER_FEED = 6
 MAX_TOTAL = 240
 SUMMARY_MAX = 260
 PARAS_MAX_CHARS = 1600
+MIN_WORDS = 8  # 总词数低于此值的条目算垃圾（如图注/专栏小标题）
+
+# 优惠码/带货类垃圾标题（WIRED 等站点的 RSS 会混入）
+JUNK_TITLE = re.compile(
+    r"(?i)promo\s*codes?|coupon|voucher|\d{2}%\s*off|best\s+deals|our favorite deals"
+)
 
 
 def fetch(url, timeout=25):
@@ -176,14 +180,20 @@ def parse_feed(xml_bytes):
         paragraphs = to_paragraphs(body)
         if not paragraphs and summary:
             paragraphs = [summary]
-        if title and link and link.startswith("http"):
-            items.append({
-                "title": re.sub(r"\s+", " ", clean_text(title))[:220],
-                "link": link.strip(),
-                "summary": summary,
-                "paragraphs": paragraphs,
-                "publishedAt": parse_date(date),
-            })
+        title = re.sub(r"\s+", " ", clean_text(title))[:220]
+        if not title or not link or not link.startswith("http"):
+            continue
+        if JUNK_TITLE.search(title):
+            continue
+        if sum(len(p.split()) for p in paragraphs) < MIN_WORDS:
+            continue
+        items.append({
+            "title": title,
+            "link": link.strip(),
+            "summary": summary,
+            "paragraphs": paragraphs,
+            "publishedAt": parse_date(date),
+        })
     return items
 
 
